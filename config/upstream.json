@@ -1,8 +1,8 @@
 {
   "repository": "https://github.com/DrKLO/Telegram.git",
   "branch": "master",
-  "pinnedCommit": "21f7d109da6ab3506c9e9577f98c6a38771ab335",
-  "telegramVersion": "13.2.2",
-  "telegramBuild": 7303,
-  "pinnedAt": "2026-11-14"
+  "pinnedCommit": "5fc363df8fdccbe9bf636a4be1a958c2832f3cd5",
+  "telegramVersion": "13.3.1",
+  "telegramBuild": 7346,
+  "pinnedAt": "2026-11-30"
 }
