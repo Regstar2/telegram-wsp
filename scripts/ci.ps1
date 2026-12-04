@@ -451,6 +451,10 @@ if ($releaseBuildScript -notmatch 'Remove-Item Env:TELEGRAM_WSP_KEYSTORE_PASSWOR
 if ($releaseBuildScript -notmatch '\[ValidateRange\(1, 99\)\]\[int\]\$ReleaseRevision' -or $releaseBuildScript -notmatch 'expectedVersionCode') {
     throw 'Release build script must validate and verify revision-aware Android versionCode.'
 }
+if (-not $releaseBuildScript.Contains('(?:minSdkVersion|minSdk)') -or
+    -not $releaseWorkflow.Contains('(?:minSdkVersion|minSdk)')) {
+    throw 'Both release APK verification and metadata generation must support legacy and modern Telegram minimum SDK declarations.'
+}
 if ($releaseBuildScript -notmatch 'Remove-Item Env:TELEGRAM_WSP_RELEASE_REVISION') {
     throw 'Release build script must clear the WSP revision environment variable.'
 }
