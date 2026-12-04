@@ -113,8 +113,74 @@ jobs:
         run: |
           $path = '.work/telegram/TMessagesProj/build.gradle'
           $original = Get-Content $path -Raw
-          $pattern = '(?m)^        minSdkVersion (21|23)$'
-          $modified = [regex]::Replace($original, $pattern, '        minSdkVersion 42')
+          $pattern = '(?m)^        (minSdkVersion|minSdk) (21|23)
+          if ($modified -eq $original) { throw 'Test fixture could not change minSdk.' }
+          try {
+            Set-Content $path $modified -NoNewline
+            $rejected = $false
+            try {
+              ./scripts/apply-integration.ps1
+            } catch {
+              if ($_.Exception.Message -notmatch 'minSdk/targetSdk contract is unsupported') {
+                throw "Unexpected rejection: $($_.Exception.Message)"
+              }
+              $rejected = $true
+            }
+            if (-not $rejected) { throw 'Unsupported API 42 integration was accepted.' }
+          } finally {
+            Set-Content $path $original -NoNewline
+          }
+
+      - name: Compile Telegram-WSP prototype APK
+        shell: pwsh
+        env:
+          # Public Telegram upstream fallback values; compile-only CI, no release signing.
+          TELEGRAM_API_ID: '4'
+          TELEGRAM_API_HASH: '014b35b6184100b085b0d0572f9b5103'
+        run: ./scripts/build-apk.ps1 -SkipPrepare
+
+      - name: Verify Telegram Corresponding Source
+        if: matrix.telegram == 'telegram-13-2-2' || matrix.telegram == 'telegram-13-4-3'
+        shell: pwsh
+        run: |
+          ./scripts/package-release-source.ps1 -OutputDirectory 'dist/ci-source'
+          $manifest = Get-Content 'dist/ci-source/SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $expectedJlatexmathPath = if ('${{ matrix.telegram }}' -eq 'telegram-13-4-3') {
+            'TMessagesProj_Modules/jlatexmath'
+          } else {
+            'TMessagesProj/lib/jlatexmath'
+          }
+          $jlatexmathEntries = @($manifest.telegramSubmodules | Where-Object { $_.path -eq $expectedJlatexmathPath })
+          if ($jlatexmathEntries.Count -ne 1) { throw 'Relocated jlatexmath is missing or duplicated in SOURCE_MANIFEST.json.' }
+          if ($manifest.jlatexmathCommit -ne $jlatexmathEntries[0].commit) { throw 'jlatexmath manifest commit is inconsistent.' }
+          $jlatexmathArchive = Join-Path 'dist/ci-source' $jlatexmathEntries[0].archive
+          if (-not (Test-Path $jlatexmathArchive)) { throw "jlatexmath archive not found: $jlatexmathArchive" }
+          Add-Type -AssemblyName System.IO.Compression
+          $jlatexmathZip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $jlatexmathArchive).Path)
+          try {
+            if (-not @($jlatexmathZip.Entries | Where-Object { $_.FullName -eq 'jlatexmath/build.gradle' }).Count) {
+              throw 'jlatexmath source archive does not contain its Gradle build file.'
+            }
+          } finally {
+            $jlatexmathZip.Dispose()
+          }
+
+          $expectedPath = 'TMessagesProj/jni/twidget/widget-sandbox/packages/ios/Sources/CQuickJS/quickjs'
+          $entries = @($manifest.telegramSubmodules | Where-Object { $_.path -eq $expectedPath })
+          if ($entries.Count -ne 1) { throw 'QuickJS is missing or duplicated in SOURCE_MANIFEST.json.' }
+          $archive = Join-Path 'dist/ci-source' $entries[0].archive
+          if (-not (Test-Path $archive)) { throw "QuickJS archive not found: $archive" }
+          Add-Type -AssemblyName System.IO.Compression
+          $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $archive).Path)
+          try {
+            if (-not @($zip.Entries | Where-Object { $_.FullName -eq 'quickjs.c' }).Count) {
+              throw 'Nested QuickJS source archive does not contain quickjs.c.'
+            }
+          } finally {
+            $zip.Dispose()
+          }
+
+          $modified = [regex]::Replace($original, $pattern, '        $1 42')
           if ($modified -eq $original) { throw 'Test fixture could not change minSdk.' }
           try {
             Set-Content $path $modified -NoNewline
