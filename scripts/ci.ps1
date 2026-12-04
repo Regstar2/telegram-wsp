@@ -380,8 +380,10 @@ if ($applyScript -notmatch 'appAfatStandaloneBrandingBlock') {
     throw 'Integration script must override the afat product-flavor standalone manifest with Telegram-WSP branding.'
 }
 
-if ($applyScript -notmatch 'TELEGRAM_WSP_RELEASE_REVISION' -or $applyScript -notmatch 'defaultConfig\.versionCode \* 1000') {
-    throw 'Integration script must encode the Telegram-WSP release revision into Android versionCode.'
+if ($applyScript -notmatch 'TELEGRAM_WSP_RELEASE_REVISION' -or $applyScript -notmatch 'defaultConfig\.versionCode \* 1000' -or
+    $applyScript -notmatch 'androidComponents.onVariants' -or $applyScript -notmatch 'output.versionCode.set' -or
+    $applyScript -notmatch 'coreSdkPattern' -or $applyScript -notmatch 'appSdkPattern') {
+    throw 'Integration script must encode WSP revisions and enforce supported SDK contracts for legacy and plugin-driven Telegram builds.'
 }
 
 $updater = Get-Content (Join-Path $root 'integration/telegram/TgWsProxyBootstrap.java') -Raw
