@@ -179,6 +179,15 @@ $trustedCiWorkflowNormalized = $trustedCiWorkflow -replace "`r`n", "`n"
 if ($trustedCiWorkflow -notmatch 'run: ./scripts/test-sdk-contract\.ps1') {
     throw 'Trusted CI must execute the SDK negative regression script.'
 }
+foreach ($stepName in @('Compile Telegram-WSP prototype APK', 'Verify Telegram Corresponding Source')) {
+    $count = ([regex]::Matches($trustedCiWorkflow, [regex]::Escape("      - name: $stepName"))).Count
+    if ($count -ne 1) {
+        throw "Trusted CI step '$stepName' must appear exactly once; found $count."
+    }
+}
+if ($trustedCiWorkflow -match '(?m)^\s+\$modified\s*=\s*\[regex\]::Replace') {
+    throw 'Trusted CI must not contain leftover inline SDK test code.'
+}
 if (-not $trustedCiWorkflowNormalized.Contains("  push:`n    branches:`n      - main")) {
     throw 'Trusted CI must run on pushes to main so the default branch has a CI status.'
 }
