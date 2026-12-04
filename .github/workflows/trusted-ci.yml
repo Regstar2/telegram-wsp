@@ -110,26 +110,7 @@ jobs:
 
       - name: Reject incompatible SDK anchor
         shell: pwsh
-        run: |
-          $path = '.work/telegram/TMessagesProj/build.gradle'
-          $original = Get-Content $path -Raw
-          $pattern = '(?m)^        (minSdkVersion|minSdk) (21|23)
-          if ($modified -eq $original) { throw 'Test fixture could not change minSdk.' }
-          try {
-            Set-Content $path $modified -NoNewline
-            $rejected = $false
-            try {
-              ./scripts/apply-integration.ps1
-            } catch {
-              if ($_.Exception.Message -notmatch 'minSdk/targetSdk contract is unsupported') {
-                throw "Unexpected rejection: $($_.Exception.Message)"
-              }
-              $rejected = $true
-            }
-            if (-not $rejected) { throw 'Unsupported API 42 integration was accepted.' }
-          } finally {
-            Set-Content $path $original -NoNewline
-          }
+        run: ./scripts/test-sdk-contract.ps1
 
       - name: Compile Telegram-WSP prototype APK
         shell: pwsh

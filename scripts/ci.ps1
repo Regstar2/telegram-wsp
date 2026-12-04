@@ -37,6 +37,7 @@ $required = @(
     'scripts/test-upstream-release-decision.ps1',
     'scripts/write-release-notes.ps1',
     'scripts/test-release-notes.ps1',
+    'scripts/test-sdk-contract.ps1',
     'scripts/package-release-source.ps1',
     'scripts/bootstrap-release-actions.ps1',
     'scripts/diagnose-xiaomi-dark-mode.ps1',
@@ -175,6 +176,9 @@ if ($buildCoreScript -notmatch 'TGWSP_CORE_GRADLE') {
 
 $trustedCiWorkflow = Get-Content (Join-Path $root '.github/workflows/trusted-ci.yml') -Raw
 $trustedCiWorkflowNormalized = $trustedCiWorkflow -replace "`r`n", "`n"
+if ($trustedCiWorkflow -notmatch 'run: ./scripts/test-sdk-contract\.ps1') {
+    throw 'Trusted CI must execute the SDK negative regression script.'
+}
 if (-not $trustedCiWorkflowNormalized.Contains("  push:`n    branches:`n      - main")) {
     throw 'Trusted CI must run on pushes to main so the default branch has a CI status.'
 }
