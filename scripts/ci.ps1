@@ -37,6 +37,7 @@ $required = @(
     'scripts/test-upstream-release-decision.ps1',
     'scripts/write-release-notes.ps1',
     'scripts/test-release-notes.ps1',
+    'scripts/test-sdk-contract.ps1',
     'scripts/package-release-source.ps1',
     'scripts/bootstrap-release-actions.ps1',
     'scripts/diagnose-xiaomi-dark-mode.ps1',
@@ -175,6 +176,18 @@ if ($buildCoreScript -notmatch 'TGWSP_CORE_GRADLE') {
 
 $trustedCiWorkflow = Get-Content (Join-Path $root '.github/workflows/trusted-ci.yml') -Raw
 $trustedCiWorkflowNormalized = $trustedCiWorkflow -replace "`r`n", "`n"
+if ($trustedCiWorkflow -notmatch 'run: ./scripts/test-sdk-contract\.ps1') {
+    throw 'Trusted CI must execute the SDK negative regression script.'
+}
+foreach ($stepName in @('Compile Telegram-WSP prototype APK', 'Verify Telegram Corresponding Source')) {
+    $count = ([regex]::Matches($trustedCiWorkflow, [regex]::Escape("      - name: $stepName"))).Count
+    if ($count -ne 1) {
+        throw "Trusted CI step '$stepName' must appear exactly once; found $count."
+    }
+}
+if ($trustedCiWorkflow -match '(?m)^\s+\$modified\s*=\s*\[regex\]::Replace') {
+    throw 'Trusted CI must not contain leftover inline SDK test code.'
+}
 if (-not $trustedCiWorkflowNormalized.Contains("  push:`n    branches:`n      - main")) {
     throw 'Trusted CI must run on pushes to main so the default branch has a CI status.'
 }
@@ -303,7 +316,6 @@ if ($fetchUpstreamScript -notmatch '-c core\.longpaths=true submodule update') {
     throw 'Telegram upstream fetch must enable Git long-path support for Windows submodule checkout.'
 }
 foreach ($requiredNativeInput in @(
-    'jlatexmath/jlatexmath/build.gradle',
     'third_party/libyuv/CMakeLists.txt',
     'third_party/dav1d/include/dav1d/dav1d.h',
     'third_party/openh264/codec/api/wels/codec_api.h',
@@ -315,6 +327,18 @@ foreach ($requiredNativeInput in @(
     if ($fetchUpstreamScript -notmatch [regex]::Escape($requiredNativeInput)) {
         throw "Telegram upstream fetch does not verify required full-build input: $requiredNativeInput"
     }
+}
+
+foreach ($jlatexmathPath in @('TMessagesProj/lib/jlatexmath', 'TMessagesProj_Modules/jlatexmath')) {
+    if ($fetchUpstreamScript -notmatch [regex]::Escape($jlatexmathPath) -or
+        $sourcePackageScript -notmatch [regex]::Escape($jlatexmathPath)) {
+        throw "Telegram fetch and source packaging must support jlatexmath gitlink: $jlatexmathPath"
+    }
+}
+if ($fetchUpstreamScript -notmatch 'jlatexmath/build.gradle' -or
+    $fetchUpstreamScript -notmatch '\$jlatexmathBuildInput' -or
+    $sourcePackageScript -notmatch '\$jlatexmathSubmodulePath') {
+    throw 'Telegram fetch must verify the dynamically resolved jlatexmath build input, and packaging must use the corresponding gitlink.'
 }
 
 $prepareScript = Get-Content (Join-Path $root 'scripts/prepare-integration.ps1') -Raw
@@ -369,8 +393,10 @@ if ($applyScript -notmatch 'appAfatStandaloneBrandingBlock') {
     throw 'Integration script must override the afat product-flavor standalone manifest with Telegram-WSP branding.'
 }
 
-if ($applyScript -notmatch 'TELEGRAM_WSP_RELEASE_REVISION' -or $applyScript -notmatch 'defaultConfig\.versionCode \* 1000') {
-    throw 'Integration script must encode the Telegram-WSP release revision into Android versionCode.'
+if ($applyScript -notmatch 'TELEGRAM_WSP_RELEASE_REVISION' -or $applyScript -notmatch 'defaultConfig\.versionCode \* 1000' -or
+    $applyScript -notmatch 'androidComponents.onVariants' -or $applyScript -notmatch 'output.versionCode.set' -or
+    $applyScript -notmatch 'coreSdkPattern' -or $applyScript -notmatch 'appSdkPattern') {
+    throw 'Integration script must encode WSP revisions and enforce supported SDK contracts for legacy and plugin-driven Telegram builds.'
 }
 
 $updater = Get-Content (Join-Path $root 'integration/telegram/TgWsProxyBootstrap.java') -Raw
@@ -437,6 +463,10 @@ if ($releaseBuildScript -notmatch 'Remove-Item Env:TELEGRAM_WSP_KEYSTORE_PASSWOR
 
 if ($releaseBuildScript -notmatch '\[ValidateRange\(1, 99\)\]\[int\]\$ReleaseRevision' -or $releaseBuildScript -notmatch 'expectedVersionCode') {
     throw 'Release build script must validate and verify revision-aware Android versionCode.'
+}
+if (-not $releaseBuildScript.Contains('(?:minSdkVersion|minSdk)') -or
+    -not $releaseWorkflow.Contains('(?:minSdkVersion|minSdk)')) {
+    throw 'Both release APK verification and metadata generation must support legacy and modern Telegram minimum SDK declarations.'
 }
 if ($releaseBuildScript -notmatch 'Remove-Item Env:TELEGRAM_WSP_RELEASE_REVISION') {
     throw 'Release build script must clear the WSP revision environment variable.'

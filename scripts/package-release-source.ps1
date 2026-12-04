@@ -79,6 +79,14 @@ if ($submodulePaths.Count -eq 0) {
     throw 'Pinned Telegram checkout declares no submodules.'
 }
 
+$supportedJlatexmathPaths = @('TMessagesProj/lib/jlatexmath', 'TMessagesProj_Modules/jlatexmath')
+$jlatexmathPaths = @($submodulePaths | Where-Object { $_ -in $supportedJlatexmathPaths })
+if ($jlatexmathPaths.Count -ne 1) {
+    throw "Expected exactly one supported Telegram jlatexmath submodule; found $($jlatexmathPaths.Count)."
+}
+
+$jlatexmathSubmodulePath = [string]$jlatexmathPaths[0]
+
 $telegramArchive = Join-Path $output ("Telegram-upstream-source-{0}-{1}.zip" -f $upstream.telegramVersion, $upstream.telegramBuild)
 $coreArchive = Join-Path $output ("tgwsproxy-core-source-{0}.zip" -f ([string]$coreConfig.pinnedCommit).Substring(0, 12))
 $overlayArchive = Join-Path $output ("Telegram-WSP-overlay-source-{0}.zip" -f $upstream.telegramVersion)
@@ -97,7 +105,7 @@ foreach ($submodulePath in $submodulePaths) {
 
     $leafName = Split-Path $submodulePath -Leaf
     $safeName = $leafName -replace '[^A-Za-z0-9._-]', '-'
-    $archiveName = if ($submodulePath -eq 'TMessagesProj/lib/jlatexmath') {
+    $archiveName = if ($submodulePath -eq $jlatexmathSubmodulePath) {
         "jlatexmath-source-$($submoduleCommit.Substring(0, 12)).zip"
     } else {
         "telegram-submodule-$safeName-source-$($submoduleCommit.Substring(0, 12)).zip"
@@ -109,7 +117,7 @@ foreach ($submodulePath in $submodulePaths) {
         throw "Could not archive Telegram submodule source: $submodulePath"
     }
 
-    if ($submodulePath -eq 'TMessagesProj/lib/jlatexmath') {
+    if ($submodulePath -eq $jlatexmathSubmodulePath) {
         $jlatexmathCommit = $submoduleCommit
     }
 

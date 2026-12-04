@@ -179,10 +179,46 @@ $appVersionCodeBlock = @'
             }
             output.versionCodeOverride = defaultConfig.versionCode * 1000 + tgwsReleaseRevision * 10 + variant.productFlavors.get(0).abiVersionCode
 '@.TrimEnd()
+$appModernVersionCodeMarker = @'
+telegramApp {
+    apkName = "app.apk"
+}
+'@.TrimEnd()
+$appModernVersionCodeBlock = @'
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    def tgwsReleaseRevisionText = System.getenv('TELEGRAM_WSP_RELEASE_REVISION') ?: '1'
+    if (!(tgwsReleaseRevisionText ==~ /\d+/)) {
+        throw new GradleException('TELEGRAM_WSP_RELEASE_REVISION must contain decimal digits only.')
+    }
+    def tgwsReleaseRevision = Integer.parseInt(tgwsReleaseRevisionText)
+    if (tgwsReleaseRevision < 1 || tgwsReleaseRevision > 99) {
+        throw new GradleException('TELEGRAM_WSP_RELEASE_REVISION must be between 1 and 99.')
+    }
+    def tgwsBaseVersionCode = android.defaultConfig.versionCode
+    variant.outputs.each { output ->
+        def telegramVersionCode = output.versionCode.get()
+        def tgwsFlavorDigit = telegramVersionCode - tgwsBaseVersionCode * 10
+        if (!(tgwsFlavorDigit in [1, 9])) {
+            throw new GradleException('Unexpected Telegram flavor digit: ' + tgwsFlavorDigit)
+        }
+        output.versionCode.set(tgwsBaseVersionCode * 1000 + tgwsReleaseRevision * 10 + tgwsFlavorDigit)
+    }
+}
+'@.TrimEnd()
 if ($build -notmatch 'TELEGRAM_WSP_RELEASE_REVISION') {
     $count = ([regex]::Matches($build, [regex]::Escape($appVersionCodeMarker))).Count
-    if ($count -ne 1) { throw "Telegram app versionCode anchor count is $count; expected 1." }
-    $build = $build.Replace($appVersionCodeMarker, $appVersionCodeBlock)
+    if ($count -eq 1) {
+        $build = $build.Replace($appVersionCodeMarker, $appVersionCodeBlock)
+    } elseif ($count -eq 0 -and $build.Contains("apply plugin: 'org.telegram.build-app-plugin'")) {
+        $modernCount = ([regex]::Matches($build, [regex]::Escape($appModernVersionCodeMarker))).Count
+        if ($modernCount -ne 1) { throw "Telegram app modern versionCode anchor count is $modernCount; expected 1." }
+        $build = $build.Replace(
+            $appModernVersionCodeMarker,
+            ($appModernVersionCodeMarker + [Environment]::NewLine + [Environment]::NewLine + $appModernVersionCodeBlock)
+        )
+    } else {
+        throw "Telegram app versionCode anchor count is $count; expected 1 or a supported build-app-plugin layout."
+    }
 }
 
 Set-Content -Path $buildPath -Value $build -NoNewline
@@ -205,9 +241,10 @@ if ($coreBuild -notmatch [regex]::Escape('tgwsproxy-core.aar')) {
 
 # Both confirmed Telegram baselines are supported; unknown SDK contracts fail closed.
 # Telegram 12.10.6 requires API 21, while Telegram 13.0.3 requires API 23.
-$apiGradlePattern = '(?m)^    defaultConfig \{\r?\n        minSdkVersion (21|23)\r?\n        targetSdkVersion 36'
-$coreSdkMatches = [regex]::Matches($coreBuild, $apiGradlePattern)
-$appSdkMatches = [regex]::Matches($build, $apiGradlePattern)
+$coreSdkPattern = '(?m)^    defaultConfig \{\r?\n        (?:minSdkVersion|minSdk) (21|23)(?:\r?\n        targetSdkVersion 36)?'
+$appSdkPattern = '(?m)^    defaultConfig \{\r?\n        (?:minSdkVersion|minSdk) (21|23)\r?\n        (?:targetSdkVersion|targetSdk) 36'
+$coreSdkMatches = [regex]::Matches($coreBuild, $coreSdkPattern)
+$appSdkMatches = [regex]::Matches($build, $appSdkPattern)
 if ($coreSdkMatches.Count -ne 1 -or $appSdkMatches.Count -ne 1) {
     throw "Telegram minSdk/targetSdk contract is unsupported: core=$($coreSdkMatches.Count), standalone=$($appSdkMatches.Count)."
 }
@@ -217,9 +254,7 @@ if ($minimumSdk -ne [int]$appSdkMatches[0].Groups[1].Value) {
 }
 $apiGradleMarker = $coreSdkMatches[0].Value
 $apiGradleBlock = @'
-    defaultConfig {
-        minSdkVersion __MIN_SDK__
-        targetSdkVersion 36
+__SDK_MARKER__
 
         def telegramApiId = System.getenv('TELEGRAM_API_ID') ?: getProps('TELEGRAM_API_ID')
         def telegramApiHash = System.getenv('TELEGRAM_API_HASH') ?: getProps('TELEGRAM_API_HASH')
@@ -238,14 +273,18 @@ $apiGradleBlock = @'
         buildConfigField "int", "TELEGRAM_API_ID", telegramApiId
         buildConfigField "String", "TELEGRAM_API_HASH", "\"${telegramApiHash}\""
 '@.TrimEnd()
-$apiGradleBlock = $apiGradleBlock.Replace('__MIN_SDK__', [string]$minimumSdk)
+$apiGradleBlock = $apiGradleBlock.Replace('__SDK_MARKER__', $apiGradleMarker)
 if ($coreBuild -notmatch [regex]::Escape('TELEGRAM_API_ID')) {
     $count = ([regex]::Matches($coreBuild, [regex]::Escape($apiGradleMarker))).Count
     if ($count -ne 1) { throw "Telegram API Gradle anchor count is $count; expected 1." }
     $coreBuild = $coreBuild.Replace($apiGradleMarker, $apiGradleBlock)
 }
 
-$coreAbiMarker = '        targetSdkVersion 36'
+$coreAbiMarker = if ($coreBuild.Contains('        targetSdkVersion 36')) {
+    '        targetSdkVersion 36'
+} else {
+    '        minSdk 23'
+}
 $coreAbiBlock = @'
         targetSdkVersion 36
 
@@ -255,6 +294,7 @@ $coreAbiBlock = @'
             }
         }
 '@.TrimEnd()
+$coreAbiBlock = $coreAbiBlock.Replace('        targetSdkVersion 36', $coreAbiMarker)
 if ($coreBuild -notmatch 'TGWS_PROXY_ARM64_ONLY') {
     $count = ([regex]::Matches($coreBuild, [regex]::Escape($coreAbiMarker))).Count
     if ($count -ne 1) { throw "Telegram core ABI filter anchor count is $count; expected 1." }

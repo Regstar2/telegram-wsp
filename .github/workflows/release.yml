@@ -147,7 +147,7 @@ jobs:
           $sdkVersions = @()
           foreach ($module in @('TMessagesProj', 'TMessagesProj_AppStandalone')) {
             $gradle = Get-Content ".work/telegram/$module/build.gradle" -Raw
-            $sdkMatches = [regex]::Matches($gradle, '(?m)^[ \t]*minSdkVersion[ \t]+(\d+)[ \t]*\r?\n')
+            $sdkMatches = [regex]::Matches($gradle, '(?m)^[ \t]*(?:minSdkVersion|minSdk)[ \t]+(\d+)[ \t]*\r?\n')
             if ($sdkMatches.Count -ne 1) { throw "Ambiguous minSdkVersion in $module." }
             $sdkVersions += [int]$sdkMatches[0].Groups[1].Value
           }

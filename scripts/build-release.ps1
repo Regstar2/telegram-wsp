@@ -300,7 +300,7 @@ try {
 
     # The produced APK must not silently lower the pinned Telegram SDK floor.
     $standaloneGradle = Get-Content (Join-Path $telegramPath 'TMessagesProj_AppStandalone/build.gradle') -Raw
-    $sdkMatches = [regex]::Matches($standaloneGradle, '(?m)^[ \t]*minSdkVersion[ \t]+(\d+)[ \t]*\r?\n')
+    $sdkMatches = [regex]::Matches($standaloneGradle, '(?m)^[ \t]*(?:minSdkVersion|minSdk)[ \t]+(\d+)[ \t]*\r?\n')
     if ($sdkMatches.Count -ne 1) { throw 'Ambiguous standalone minSdkVersion.' }
     $minimumSdk = [int]$sdkMatches[0].Groups[1].Value
     if ($badgingText -notmatch ("sdkVersion:'" + $minimumSdk + "'")) {

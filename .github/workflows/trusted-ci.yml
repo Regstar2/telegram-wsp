@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        telegram: [pinned, telegram-13-0-3, telegram-13-2-2]
+        telegram: [pinned, telegram-13-0-3, telegram-13-2-2, telegram-13-4-3]
 
     steps:
       - name: Checkout
@@ -64,6 +64,16 @@ jobs:
           $upstream.pinnedCommit = '21f7d109da6ab3506c9e9577f98c6a38771ab335'
           $upstream.telegramVersion = '13.2.2'
           $upstream.telegramBuild = 7303
+          $upstream | ConvertTo-Json -Depth 4 | Set-Content config/upstream.json
+
+      - name: Select Telegram 13.4.3 relocated jlatexmath fixture
+        if: matrix.telegram == 'telegram-13-4-3'
+        shell: pwsh
+        run: |
+          $upstream = Get-Content config/upstream.json -Raw | ConvertFrom-Json
+          $upstream.pinnedCommit = 'ac44f6f261e74c46f0775e87860fd06669e61b09'
+          $upstream.telegramVersion = '13.4.3'
+          $upstream.telegramBuild = 7403
           $upstream | ConvertTo-Json -Depth 4 | Set-Content config/upstream.json
 
       - name: Set up Java
@@ -100,27 +110,7 @@ jobs:
 
       - name: Reject incompatible SDK anchor
         shell: pwsh
-        run: |
-          $path = '.work/telegram/TMessagesProj/build.gradle'
-          $original = Get-Content $path -Raw
-          $pattern = '(?m)^        minSdkVersion (21|23)$'
-          $modified = [regex]::Replace($original, $pattern, '        minSdkVersion 42')
-          if ($modified -eq $original) { throw 'Test fixture could not change minSdk.' }
-          try {
-            Set-Content $path $modified -NoNewline
-            $rejected = $false
-            try {
-              ./scripts/apply-integration.ps1
-            } catch {
-              if ($_.Exception.Message -notmatch 'minSdk/targetSdk contract is unsupported') {
-                throw "Unexpected rejection: $($_.Exception.Message)"
-              }
-              $rejected = $true
-            }
-            if (-not $rejected) { throw 'Unsupported API 42 integration was accepted.' }
-          } finally {
-            Set-Content $path $original -NoNewline
-          }
+        run: ./scripts/test-sdk-contract.ps1
 
       - name: Compile Telegram-WSP prototype APK
         shell: pwsh
@@ -130,12 +120,32 @@ jobs:
           TELEGRAM_API_HASH: '014b35b6184100b085b0d0572f9b5103'
         run: ./scripts/build-apk.ps1 -SkipPrepare
 
-      - name: Verify Telegram 13.2.2 Corresponding Source
-        if: matrix.telegram == 'telegram-13-2-2'
+      - name: Verify Telegram Corresponding Source
+        if: matrix.telegram == 'telegram-13-2-2' || matrix.telegram == 'telegram-13-4-3'
         shell: pwsh
         run: |
           ./scripts/package-release-source.ps1 -OutputDirectory 'dist/ci-source'
           $manifest = Get-Content 'dist/ci-source/SOURCE_MANIFEST.json' -Raw | ConvertFrom-Json
+          $expectedJlatexmathPath = if ('${{ matrix.telegram }}' -eq 'telegram-13-4-3') {
+            'TMessagesProj_Modules/jlatexmath'
+          } else {
+            'TMessagesProj/lib/jlatexmath'
+          }
+          $jlatexmathEntries = @($manifest.telegramSubmodules | Where-Object { $_.path -eq $expectedJlatexmathPath })
+          if ($jlatexmathEntries.Count -ne 1) { throw 'Relocated jlatexmath is missing or duplicated in SOURCE_MANIFEST.json.' }
+          if ($manifest.jlatexmathCommit -ne $jlatexmathEntries[0].commit) { throw 'jlatexmath manifest commit is inconsistent.' }
+          $jlatexmathArchive = Join-Path 'dist/ci-source' $jlatexmathEntries[0].archive
+          if (-not (Test-Path $jlatexmathArchive)) { throw "jlatexmath archive not found: $jlatexmathArchive" }
+          Add-Type -AssemblyName System.IO.Compression
+          $jlatexmathZip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $jlatexmathArchive).Path)
+          try {
+            if (-not @($jlatexmathZip.Entries | Where-Object { $_.FullName -eq 'jlatexmath/build.gradle' }).Count) {
+              throw 'jlatexmath source archive does not contain its Gradle build file.'
+            }
+          } finally {
+            $jlatexmathZip.Dispose()
+          }
+
           $expectedPath = 'TMessagesProj/jni/twidget/widget-sandbox/packages/ios/Sources/CQuickJS/quickjs'
           $entries = @($manifest.telegramSubmodules | Where-Object { $_.path -eq $expectedPath })
           if ($entries.Count -ne 1) { throw 'QuickJS is missing or duplicated in SOURCE_MANIFEST.json.' }
