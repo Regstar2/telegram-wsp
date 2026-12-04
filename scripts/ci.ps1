@@ -303,7 +303,6 @@ if ($fetchUpstreamScript -notmatch '-c core\.longpaths=true submodule update') {
     throw 'Telegram upstream fetch must enable Git long-path support for Windows submodule checkout.'
 }
 foreach ($requiredNativeInput in @(
-    'jlatexmath/jlatexmath/build.gradle',
     'third_party/libyuv/CMakeLists.txt',
     'third_party/dav1d/include/dav1d/dav1d.h',
     'third_party/openh264/codec/api/wels/codec_api.h',
@@ -315,6 +314,18 @@ foreach ($requiredNativeInput in @(
     if ($fetchUpstreamScript -notmatch [regex]::Escape($requiredNativeInput)) {
         throw "Telegram upstream fetch does not verify required full-build input: $requiredNativeInput"
     }
+}
+
+foreach ($jlatexmathPath in @('TMessagesProj/lib/jlatexmath', 'TMessagesProj_Modules/jlatexmath')) {
+    if ($fetchUpstreamScript -notmatch [regex]::Escape($jlatexmathPath) -or
+        $sourcePackageScript -notmatch [regex]::Escape($jlatexmathPath)) {
+        throw "Telegram fetch and source packaging must support jlatexmath gitlink: $jlatexmathPath"
+    }
+}
+if ($fetchUpstreamScript -notmatch 'jlatexmath/build.gradle' -or
+    $fetchUpstreamScript -notmatch '\$jlatexmathBuildInput' -or
+    $sourcePackageScript -notmatch '\$jlatexmathSubmodulePath') {
+    throw 'Telegram fetch must verify the dynamically resolved jlatexmath build input, and packaging must use the corresponding gitlink.'
 }
 
 $prepareScript = Get-Content (Join-Path $root 'scripts/prepare-integration.ps1') -Raw

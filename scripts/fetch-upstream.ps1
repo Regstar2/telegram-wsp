@@ -97,6 +97,15 @@ if ($submodulePaths.Count -eq 0) {
     throw 'Pinned Telegram checkout declares no submodules.'
 }
 
+# Resolve the jlatexmath gitlink from the pinned upstream, not a version-specific path.
+$supportedJlatexmathPaths = @('TMessagesProj/lib/jlatexmath', 'TMessagesProj_Modules/jlatexmath')
+$jlatexmathPaths = @($submodulePaths | Where-Object { $_ -in $supportedJlatexmathPaths })
+if ($jlatexmathPaths.Count -ne 1) {
+    throw "Expected exactly one supported Telegram jlatexmath submodule; found $($jlatexmathPaths.Count)."
+}
+
+$jlatexmathBuildInput = "$($jlatexmathPaths[0])/jlatexmath/build.gradle"
+
 foreach ($submodule in $submodulePaths) {
     Write-Host "Initializing Telegram submodule: $submodule"
 
@@ -125,7 +134,7 @@ if (Test-Path (Join-Path $widgetSandbox '.gitmodules')) {
 }
 
 $requiredBuildInputs = @(
-    'TMessagesProj/lib/jlatexmath/jlatexmath/build.gradle',
+    $jlatexmathBuildInput,
     'TMessagesProj/jni/third_party/libyuv/CMakeLists.txt',
     'TMessagesProj/jni/third_party/dav1d/include/dav1d/dav1d.h',
     'TMessagesProj/jni/third_party/openh264/codec/api/wels/codec_api.h',
