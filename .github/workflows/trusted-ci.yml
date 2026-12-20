@@ -120,6 +120,15 @@ jobs:
           TELEGRAM_API_HASH: '014b35b6184100b085b0d0572f9b5103'
         run: ./scripts/build-apk.ps1 -SkipPrepare
 
+      - name: Compile full APK and verify ARMv7 packaging
+        if: matrix.telegram == 'pinned'
+        shell: pwsh
+        env:
+          # Public Telegram upstream fallback values; compile-only CI, no release signing.
+          TELEGRAM_API_ID: '4'
+          TELEGRAM_API_HASH: '014b35b6184100b085b0d0572f9b5103'
+        run: ./scripts/build-apk.ps1 -Full -SkipPrepare
+
       - name: Verify Telegram Corresponding Source
         if: matrix.telegram == 'telegram-13-2-2' || matrix.telegram == 'telegram-13-4-3'
         shell: pwsh

@@ -12,6 +12,13 @@ $root = Split-Path -Parent $PSScriptRoot
 $coreFull = [System.IO.Path]::GetFullPath((Join-Path $root $CorePath))
 if (-not (Test-Path (Join-Path $coreFull 'settings.gradle.kts'))) { throw "Invalid core checkout: $coreFull" }
 
+$coreConfig = Get-Content (Join-Path $root 'config/core.json') -Raw | ConvertFrom-Json
+$coreCommit = [string]$coreConfig.pinnedCommit
+$head = (& git -C $coreFull rev-parse HEAD 2>$null)
+if ($LASTEXITCODE -ne 0 -or -not $head -or $head.Trim() -ne $coreCommit) {
+    throw "Expected tgwsproxy-core checkout at $coreCommit."
+}
+
 $gradleExecutable = $env:TGWSP_CORE_GRADLE
 if ([string]::IsNullOrWhiteSpace($gradleExecutable)) {
     $gradle = Get-Command gradle -ErrorAction SilentlyContinue
@@ -39,11 +46,15 @@ if ($LASTEXITCODE -ne 0) { throw "tgwsproxy-core Gradle build failed with exit c
 $artifact = Join-Path $coreFull 'core/build/outputs/aar/core-release.aar'
 if (-not (Test-Path $artifact)) { throw "Expected core AAR was not produced: $artifact" }
 
+# The pinned core's Gradle build intentionally produces an ARM64 AAR.
+# Add the ARMv7 binary from that same pinned Go source for 32-bit Android.
 $head = (& git -C $coreFull rev-parse HEAD 2>$null)
-if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($head)) {
-    throw 'Could not determine tgwsproxy-core HEAD after build.'
+if ($LASTEXITCODE -ne 0 -or -not $head -or $head.Trim() -ne $coreCommit) {
+    throw "tgwsproxy-core HEAD changed during build; expected $coreCommit."
 }
 $head = $head.Trim()
+& (Join-Path $PSScriptRoot 'add-core-armv7.ps1') -CorePath $coreFull -Aar $artifact `
+    -ApiLevel ([int]$coreConfig.androidMinSdk) -Offline:$Offline
 
 $stamp = Join-Path $coreFull 'core/build/outputs/aar/core-release.commit'
 Set-Content -Path $stamp -Value $head -NoNewline -Encoding ascii

@@ -141,6 +141,15 @@ finally {
     $apkArchive.Dispose()
 }
 
+$nativeKind = if ($Full) { 'Standalone' } else { 'Prototype' }
+try {
+    & (Join-Path $PSScriptRoot 'assert-android-native.ps1') -Path $apk -Kind $nativeKind
+}
+catch {
+    Remove-Item -LiteralPath $apk -Force
+    throw
+}
+
 $apkItem = Get-Item $apk
 Write-Host 'Telegram APK built successfully.'
 Write-Host "Mode: $mode"

@@ -3,5 +3,5 @@
   "pinnedCommit": "d288f6557eab5a621c9f63c34eb9d6fa72fcb4f9",
   "artifact": "core/build/outputs/aar/core-release.aar",
   "androidMinSdk": 21,
-  "abi": "arm64-v8a"
+  "abis": ["arm64-v8a", "armeabi-v7a"]
 }

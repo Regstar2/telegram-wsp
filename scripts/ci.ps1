@@ -27,6 +27,9 @@ $required = @(
     'scripts/fetch-upstream.ps1',
     'scripts/fetch-core.ps1',
     'scripts/build-core.ps1',
+    'scripts/assert-android-native.ps1',
+    'scripts/add-core-armv7.ps1',
+    'scripts/test-android-native.ps1',
     'scripts/apply-integration.ps1',
     'scripts/prepare-integration.ps1',
     'scripts/build-apk.ps1',
@@ -75,6 +78,7 @@ foreach ($scriptFile in $powerShellScripts) {
 
 & (Join-Path $root 'scripts/test-upstream-release-decision.ps1')
 & (Join-Path $root 'scripts/test-release-notes.ps1')
+& (Join-Path $root 'scripts/test-android-native.ps1')
 
 $diagnosticScript = Get-Content (Join-Path $root 'scripts/diagnose-xiaomi-dark-mode.ps1') -Raw
 if ($diagnosticScript -match '\[string\[\]\]\$Args') {
