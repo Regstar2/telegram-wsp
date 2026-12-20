@@ -280,7 +280,7 @@ cd telegram-wsp
 ./scripts/build-apk.ps1
 ```
 
-Полная `afatStandalone` сборка:
+Полная `afatStandalone` сборка включает встроенное ядро для `arm64-v8a` и `armeabi-v7a`. Быстрый `afatPrototype` остаётся сборкой только для ARM64.
 
 ```powershell
 ./scripts/build-apk.ps1 -Full

@@ -14,6 +14,7 @@ $upstream = Get-Content (Join-Path $root 'config/upstream.json') -Raw | ConvertF
 
 if (-not (Test-Path (Join-Path $telegram '.git'))) { throw "Telegram checkout not found: $telegram" }
 if (-not (Test-Path $coreAarPath)) { throw "Core AAR not found: $coreAarPath" }
+& (Join-Path $PSScriptRoot 'assert-android-native.ps1') -Path $coreAarPath -Kind Core
 
 $actual = (& git -C $telegram rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'Failed to read Telegram HEAD.' }

@@ -62,6 +62,16 @@ if ((Test-Path $coreAar) -and $coreAarCommit -ne $coreCommit) {
     $RebuildCore = $true
 }
 
+if (-not $RebuildCore -and (Test-Path $coreAar)) {
+    try {
+        & (Join-Path $PSScriptRoot 'assert-android-native.ps1') -Path $coreAar -Kind Core
+    }
+    catch {
+        Write-Host "Core AAR ABI check failed; rebuilding: $($_.Exception.Message)"
+        $RebuildCore = $true
+    }
+}
+
 if ($RebuildCore -or -not (Test-Path $coreAar)) {
     if ($VerifyCore) {
         & (Join-Path $PSScriptRoot 'build-core.ps1') -WithTests
